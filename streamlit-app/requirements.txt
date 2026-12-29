@@ -1,7 +1,4 @@
-mkdir -p streamlit-app
-cat << 'EOF' > streamlit-app/requirements.txt
-streamlit
-supabase
-pandas
-cryptography
-EOF
+streamlit>=1.38
+supabase>=2.0
+pandas>=2.0
+cryptography>=42.0
