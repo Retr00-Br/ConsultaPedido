@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConsultaPedidos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <main class="max-w-6xl mx-auto p-6 space-y-6">
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">ConsultaPedidos</h1>
+        <p class="text-xs text-slate-400">Cruzamento por NF • Lançamento diário sem hora • Supabase</p>
+      </div>
+      <nav class="flex gap-2">
+        <button type="button" hx-get="/ui/consulta" hx-target="#conteudo-aba"
+          class="px-4 py-2 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300">
+          Consulta &amp; Lançamento
+        </button>
+        <button type="button" hx-get="/ui/central" hx-target="#conteudo-aba"
+          class="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700 font-semibold">
+          Central de Inputs
+        </button>
+      </nav>
+    </header>
+
+    <section id="conteudo-aba" hx-get="/ui/consulta" hx-trigger="load">
+      <div class="text-slate-400 text-sm">Carregando interface...</div>
+    </section>
+  </main>
+</body>
+</html>
