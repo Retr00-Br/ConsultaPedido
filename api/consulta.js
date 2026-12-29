@@ -32,7 +32,7 @@ async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   return { rows: Array.isArray(rows) ? rows : [], error: null };
 }
 
-function renderHistoricoHtml(rows, error = null, statusBanner = "") {
+function renderHistoricoOobHtml(rows, error = null) {
   const rowsHtml = rows
     .map(
       (r) => `
@@ -48,8 +48,7 @@ function renderHistoricoHtml(rows, error = null, statusBanner = "") {
     .join("");
 
   return `
-    <section id="historico-lancamentos" class="mt-5 space-y-2.5">
-      ${statusBanner}
+    <section id="historico-lancamentos" hx-swap-oob="outerHTML" class="mt-5 space-y-2.5">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
         <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
@@ -72,7 +71,7 @@ function renderHistoricoHtml(rows, error = null, statusBanner = "") {
                       <th class="p-2.5">Voltar P/ Estoque</th>
                     </tr>
                   </thead>
-                  <tbody>${rowsHtml}</tbody>
+                  <tbody id="linhas-historico">${rowsHtml}</tbody>
                 </table>
               </div>`
       }
@@ -120,9 +119,13 @@ export default async function handler(req, res) {
 
   const linhas = await resp.json();
   if (!Array.isArray(linhas) || linhas.length === 0) {
+    const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
     return res
       .status(200)
-      .send(`<p class='text-rose-400'>Pedido <b>${escapeHtml(pedido)}</b> não encontrado no banco.</p>`);
+      .send(
+        `<p class='text-rose-400'>Pedido <b>${escapeHtml(pedido)}</b> não encontrado no banco.</p>` +
+          renderHistoricoOobHtml(rows, error)
+      );
   }
 
   const rowsHtml = linhas
@@ -158,7 +161,7 @@ export default async function handler(req, res) {
     .join("");
 
   const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
-  const historicoHtml = renderHistoricoHtml(rows, error);
+  const historicoOobHtml = renderHistoricoOobHtml(rows, error);
 
   return res.status(200).send(`
     <div class="overflow-x-auto rounded border border-slate-800">
@@ -176,6 +179,6 @@ export default async function handler(req, res) {
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
-    ${historicoHtml}
+    ${historicoOobHtml}
   `);
 }

@@ -1,6 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 
+function escapeHtml(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function formatDateOnly(value = "") {
+  return String(value || "").trim().slice(0, 10);
+}
+
 function readTemplateSafe(filename, fallbackHtml) {
   const candidates = [
     path.join(process.cwd(), "consulta-pedidos", "templates", filename),
@@ -20,8 +32,68 @@ function readTemplateSafe(filename, fallbackHtml) {
   return fallbackHtml;
 }
 
+async function fetchHistoricoInicial() {
+  const supabaseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    return `
+      <tr>
+        <td colspan="6" class="p-3 text-rose-400">
+          SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.
+        </td>
+      </tr>`;
+  }
+
+  const endpoint =
+    `${supabaseUrl}/rest/v1/inputs_lancados` +
+    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `&order=data_busca.desc,created_at.desc&limit=50`;
+
+  const resp = await fetch(endpoint, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    return `
+      <tr>
+        <td colspan="6" class="p-3 text-rose-400">
+          Erro ao carregar histórico (${resp.status}): ${escapeHtml(errText)}
+        </td>
+      </tr>`;
+  }
+
+  const rows = await resp.json();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return `
+      <tr>
+        <td colspan="6" class="p-3 text-slate-400">
+          Consulte um pedido ou realize um lançamento para carregar o histórico.
+        </td>
+      </tr>`;
+  }
+
+  return rows
+    .map(
+      (r) => `
+      <tr class="border-t border-slate-800">
+        <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
+        <td class="p-2.5">${escapeHtml(r.pedido)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
+      </tr>`
+    )
+    .join("");
+}
+
 const FALLBACK_CONSULTA_HTML = `
-<div class="space-y-4">
+<div class="space-y-5">
   <form
     hx-get="/api/consulta"
     hx-target="#resultado-consulta"
@@ -43,7 +115,34 @@ const FALLBACK_CONSULTA_HTML = `
     </button>
     <span id="loading-consulta" class="htmx-indicator text-sm text-slate-400">Buscando...</span>
   </form>
-  <div id="resultado-consulta" class="mt-4"></div>
+
+  <div id="resultado-consulta" class="rounded border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-400">
+    Informe um pedido para listar as NFs vinculadas e lançar na base.
+  </div>
+
+  <section id="historico-lancamentos" class="space-y-2.5">
+    <div class="flex items-center justify-between">
+      <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
+      <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+    </div>
+    <div class="overflow-x-auto rounded border border-slate-800">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-900 text-slate-300">
+          <tr>
+            <th class="p-2.5">DATA DA BUSCA</th>
+            <th class="p-2.5">PEDIDO</th>
+            <th class="p-2.5">NOTAS</th>
+            <th class="p-2.5">OBSERVAÇÕES</th>
+            <th class="p-2.5">Possui Canhoto</th>
+            <th class="p-2.5">Voltar P/ Estoque</th>
+          </tr>
+        </thead>
+        <tbody id="linhas-historico">
+          {{HISTORICO_ROWS_HTML}}
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
 `;
 
@@ -51,6 +150,12 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
 
-  const html = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+  const template = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+  const rowsHtml = await fetchHistoricoInicial();
+
+  const html = template.includes("{{HISTORICO_ROWS_HTML}}")
+    ? template.replace("{{HISTORICO_ROWS_HTML}}", rowsHtml)
+    : `${template}\n<!-- histórico carregado -->`;
+
   return res.status(200).send(html);
 }
