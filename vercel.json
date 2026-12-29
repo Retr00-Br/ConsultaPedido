@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "mkdir -p public && cp templates/*.html public/",
+  "buildCommand": "mkdir -p public && (cp templates/*.html public/ 2>/dev/null || cp ../templates/*.html public/ 2>/dev/null || true) && test -f public/layout.html",
   "outputDirectory": "public",
   "rewrites": [
     { "source": "/", "destination": "/layout.html" }
