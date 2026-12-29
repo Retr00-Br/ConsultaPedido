@@ -1,5 +1,11 @@
 {
   "version": 2,
   "buildCommand": "mkdir -p public && (cp consulta-pedidos/templates/*.html public/ 2>/dev/null || cp templates/*.html public/ 2>/dev/null) && cp public/layout.html public/index.html && test -f public/index.html",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/ui/consulta", "destination": "/api/ui?tab=consulta" },
+    { "source": "/ui/central", "destination": "/api/ui?tab=central" },
+    { "source": "/api/consulta", "destination": "/api/consulta" },
+    { "source": "/api/lancar", "destination": "/api/lancar" }
+  ]
 }
