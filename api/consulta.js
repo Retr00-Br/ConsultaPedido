@@ -1,8 +1,5 @@
 import { encryptField } from "./_lib/crypto.js";
 
-// Substitua ou alimente via variável/Storage/Supabase (ex.: tabela ou JSON estático importado)
-const BASES_POR_PEDIDO = {};
-
 function escapeHtml(v = "") {
   return String(v)
     .replaceAll("&", "&amp;")
@@ -12,41 +9,73 @@ function escapeHtml(v = "") {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+
   const pedido = String(req.query?.pedido || "").trim();
   if (!pedido) {
     return res.status(400).send("<p class='text-rose-400'>Informe o número do pedido.</p>");
   }
 
-  const linhas = BASES_POR_PEDIDO[pedido];
-  if (!linhas || linhas.length === 0) {
+  const supabaseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const keyB64 = (process.env.AES_KEY_B64 || "").trim();
+
+  if (!supabaseUrl || !serviceRoleKey) {
     return res
-      .status(200)
-      .send(`<p class='text-rose-400'>Pedido <b>${escapeHtml(pedido)}</b> não encontrado na base carregada.</p>`);
+      .status(500)
+      .send("<p class='text-rose-400'>SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.</p>");
   }
 
-  const keyB64 = process.env.AES_KEY_B64 || "";
+  const endpoint = `${supabaseUrl}/rest/v1/base_pedidos_nf?select=pedido,nota,possui_romaneio,possui_canhoto,voltar_estoque&pedido=eq.${encodeURIComponent(pedido)}&order=nota.asc`;
+  const resp = await fetch(endpoint, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    return res
+      .status(500)
+      .send(`<p class='text-rose-400'>Erro ao consultar Supabase (${resp.status}): ${escapeHtml(errText)}</p>`);
+  }
+
+  const linhas = await resp.json();
+  if (!Array.isArray(linhas) || linhas.length === 0) {
+    return res
+      .status(200)
+      .send(`<p class='text-rose-400'>Pedido <b>${escapeHtml(pedido)}</b> não encontrado no banco.</p>`);
+  }
+
   const rowsHtml = linhas
     .map((l) => {
-      const notaCifrada = keyB64 ? encryptField(keyB64, l.nota) : "";
+      const nota = String(l.nota || "").trim();
+      const obs = l.possui_romaneio ? "Possui Romaneio" : "Não Possui Romaneio";
+      const canhoto = l.possui_canhoto ? "Possui canhoto no sistema" : "Não possui canhoto";
+      const voltar = l.voltar_estoque ? "Sim" : "Não";
+      const notaCifrada = keyB64 ? encryptField(keyB64, nota) : "";
+
       return `
         <tr class="border-t border-slate-800">
           <td class="p-2.5">${escapeHtml(pedido)}</td>
-          <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(l.nota)}</td>
+          <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(nota)}</td>
           <td class="p-2.5">
             <form hx-post="/api/lancar" hx-target="#status-lancamento" class="flex gap-2">
               <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
-              <input type="hidden" name="nota" value="${escapeHtml(l.nota)}" />
-              <input type="hidden" name="observacoes" value="${escapeHtml(l.observacoes)}" />
-              <input type="hidden" name="possui_canhoto" value="${escapeHtml(l.possui_canhoto)}" />
-              <input type="hidden" name="voltar_estoque" value="${escapeHtml(l.voltar_estoque)}" />
+              <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
+              <input type="hidden" name="observacoes" value="${escapeHtml(obs)}" />
+              <input type="hidden" name="possui_canhoto" value="${escapeHtml(canhoto)}" />
+              <input type="hidden" name="voltar_estoque" value="${escapeHtml(voltar)}" />
               <input type="hidden" name="nota_cifrada" value="${escapeHtml(notaCifrada)}" />
               <input name="rua_pallet" placeholder="Ex.: RUA 05-09" class="px-2 py-1 rounded bg-slate-900 border border-slate-700 w-36" />
               <button type="submit" class="px-3 py-1 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300">Lançar</button>
             </form>
           </td>
-          <td class="p-2.5">${escapeHtml(l.observacoes)}</td>
-          <td class="p-2.5">${escapeHtml(l.possui_canhoto)}</td>
-          <td class="p-2.5">${escapeHtml(l.voltar_estoque)}</td>
+          <td class="p-2.5">${escapeHtml(obs)}</td>
+          <td class="p-2.5">${escapeHtml(canhoto)}</td>
+          <td class="p-2.5">${escapeHtml(voltar)}</td>
         </tr>`;
     })
     .join("");
