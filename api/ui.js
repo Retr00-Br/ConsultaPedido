@@ -1,54 +1,186 @@
 import fs from "node:fs";
 import path from "node:path";
 
-function escapeHtml(v = "") {
-  return String(v)
+function escapeHtml(value = "") {
+  return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
 
-export default async function handler(req, res) {
-  const tab = req.query?.tab === "central" ? "central" : "consulta";
-  const templatesDir = path.join(process.cwd(), "consulta-pedidos", "templates");
+function readTemplateSafe(filename, fallbackHtml) {
+  const candidates = [
+    path.join(process.cwd(), "consulta-pedidos", "templates", filename),
+    path.join(process.cwd(), "templates", filename),
+    path.join(process.cwd(), "public", filename),
+  ];
 
-  if (tab === "consulta") {
-    const html = fs.readFileSync(path.join(templatesDir, "consulta_partial.html"), "utf8");
-    return res.status(200).send(html);
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        return fs.readFileSync(candidate, "utf8");
+      }
+    } catch {
+      // Ignora erro de acesso e tenta o próximo caminho
+    }
+  }
+  return fallbackHtml;
+}
+
+const FALLBACK_CONSULTA_HTML = `
+<div class="space-y-4">
+  <form
+    hx-get="/api/consulta"
+    hx-target="#resultado-consulta"
+    hx-indicator="#loading-consulta"
+    class="flex flex-wrap gap-3 items-center"
+  >
+    <input
+      type="text"
+      name="pedido"
+      placeholder="Digite o número do pedido (ex.: 123456)"
+      required
+      class="px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100 w-72"
+    />
+    <button
+      type="submit"
+      class="px-4 py-2 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300"
+    >
+      Consultar
+    </button>
+    <span id="loading-consulta" class="htmx-indicator text-sm text-slate-400">Buscando...</span>
+  </form>
+  <div id="resultado-consulta" class="mt-4"></div>
+</div>
+`;
+
+const FALLBACK_CENTRAL_HTML = `
+<div class="space-y-3">
+  <div class="flex items-center justify-between">
+    <h2 class="text-lg font-semibold text-slate-100">Central de Inputs</h2>
+    <button
+      hx-get="/ui/central"
+      hx-target="#conteudo-aba"
+      class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-slate-200 hover:bg-slate-700"
+    >
+      Atualizar
+    </button>
+  </div>
+  <div class="overflow-x-auto rounded border border-slate-800">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-900 text-slate-300">
+        <tr>
+          <th class="p-2.5">DATA DA BUSCA</th>
+          <th class="p-2.5">PEDIDO</th>
+          <th class="p-2.5">NOTAS</th>
+          <th class="p-2.5">RUA DO PALLET</th>
+          <th class="p-2.5">OBSERVAÇÕES</th>
+          <th class="p-2.5">Possui Canhoto</th>
+          <th class="p-2.5">Voltar P/ Estoque</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ROWS_HTML}}
+      </tbody>
+    </table>
+  </div>
+</div>
+`;
+
+function resolveTab(req) {
+  const queryTab = String(req.query?.tab || "").toLowerCase();
+  if (queryTab === "central" || queryTab === "consulta") {
+    return queryTab;
   }
 
-  const baseUrl = `${process.env.SUPABASE_URL}/rest/v1/inputs_lancados?select=data_busca,pedido,nota,rua_pallet,observacoes,possui_canhoto,voltar_estoque&order=data_busca.desc,created_at.desc`;
-  const resp = await fetch(baseUrl, {
+  const url = String(req.url || "").toLowerCase();
+  if (url.includes("central")) {
+    return "central";
+  }
+  return "consulta";
+}
+
+async function fetchCentralRows() {
+  const supabaseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    return {
+      ok: false,
+      error: "Variáveis SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.",
+      rows: [],
+    };
+  }
+
+  const endpoint = `${supabaseUrl}/rest/v1/inputs_lancados?select=data_busca,pedido,nota,rua_pallet,observacoes,possui_canhoto,voltar_estoque&order=data_busca.desc,created_at.desc`;
+  const resp = await fetch(endpoint, {
     headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
     },
   });
 
   if (!resp.ok) {
-    const errText = await resp.text();
-    return res
-      .status(500)
-      .send(`<p class="text-rose-400">Erro ao carregar Central: ${escapeHtml(errText)}</p>`);
+    const body = await resp.text();
+    return {
+      ok: false,
+      error: `Supabase GET (${resp.status}): ${body}`,
+      rows: [],
+    };
   }
 
   const rows = await resp.json();
-  const rowsHtml = rows
-    .map(
-      (r) => `
-      <tr class="border-t border-slate-800">
-        <td class="p-2.5">${escapeHtml(r.data_busca)}</td>
-        <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-        <td class="p-2.5">${escapeHtml(r.nota)}</td>
-        <td class="p-2.5">${escapeHtml(r.rua_pallet || "Não Informado")}</td>
-        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
-        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
-      </tr>`
-    )
-    .join("");
+  return { ok: true, error: "", rows: Array.isArray(rows) ? rows : [] };
+}
 
-  const tpl = fs.readFileSync(path.join(templatesDir, "central_partial.html"), "utf8");
-  return res.status(200).send(tpl.replace("{{ROWS_HTML}}", rowsHtml));
+export default async function handler(req, res) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+
+  const tab = resolveTab(req);
+
+  if (tab === "consulta") {
+    const html = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+    return res.status(200).send(html);
+  }
+
+  const template = readTemplateSafe("central_partial.html", FALLBACK_CENTRAL_HTML);
+  const result = await fetchCentralRows();
+
+  if (!result.ok) {
+    const errRow = `
+      <tr class="border-t border-slate-800">
+        <td colspan="7" class="p-3 text-rose-400">${escapeHtml(result.error)}</td>
+      </tr>
+    `;
+    const output = template.includes("{{ROWS_HTML}}")
+      ? template.replace("{{ROWS_HTML}}", errRow)
+      : `${template}<p class="mt-3 text-rose-400 text-sm">${escapeHtml(result.error)}</p>`;
+    return res.status(200).send(output);
+  }
+
+  const rowsHtml =
+    result.rows.length > 0
+      ? result.rows
+          .map(
+            (r) => `
+            <tr class="border-t border-slate-800">
+              <td class="p-2.5">${escapeHtml(r.data_busca)}</td>
+              <td class="p-2.5">${escapeHtml(r.pedido)}</td>
+              <td class="p-2.5">${escapeHtml(r.nota)}</td>
+              <td class="p-2.5">${escapeHtml(r.rua_pallet || "Não Informado")}</td>
+              <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+              <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+              <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
+            </tr>`
+          )
+          .join("")
+      : `<tr class="border-t border-slate-800"><td colspan="7" class="p-3 text-slate-400">Nenhum input lançado até o momento.</td></tr>`;
+
+  const html = template.includes("{{ROWS_HTML}}")
+    ? template.replace("{{ROWS_HTML}}", rowsHtml)
+    : `${template}<div class="mt-3">${rowsHtml}</div>`;
+
+  return res.status(200).send(html);
 }
