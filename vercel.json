@@ -1,9 +1,8 @@
 {
   "version": 2,
-  "git": {
-    "deploymentEnabled": {
-      "main": false
-    }
-  },
-  "ignoreCommand": "exit 0"
+  "buildCommand": "mkdir -p public && cp templates/*.html public/",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/", "destination": "/layout.html" }
+  ]
 }
