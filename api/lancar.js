@@ -10,7 +10,7 @@ function formatDateOnly(value = "") {
   return String(value || "").trim().slice(0, 10);
 }
 
-async function fetchCentralRows(supabaseUrl, serviceRoleKey) {
+async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
     `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
@@ -24,55 +24,10 @@ async function fetchCentralRows(supabaseUrl, serviceRoleKey) {
   });
 
   if (!resp.ok) {
-    return { ok: false, error: await resp.text(), rows: [] };
+    return { rows: [], error: await resp.text() };
   }
-
   const rows = await resp.json();
-  return { ok: true, error: "", rows: Array.isArray(rows) ? rows : [] };
-}
-
-function renderCentralSection(rows, statusBanner = "") {
-  const rowsHtml =
-    rows.length > 0
-      ? rows
-          .map(
-            (r) => `
-            <tr class="border-t border-slate-800">
-              <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
-              <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-              <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
-              <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
-              <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-              <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
-            </tr>`
-          )
-          .join("")
-      : `<tr class="border-t border-slate-800"><td colspan="6" class="p-3 text-slate-400">Nenhum input lançado até o momento.</td></tr>`;
-
-  return `
-    <section id="bloco-central-inputs" class="mt-6 space-y-3">
-      ${statusBanner}
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-slate-100">Central de Inputs</h2>
-        <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
-      </div>
-      <div class="overflow-x-auto rounded border border-slate-800">
-        <table class="w-full text-sm text-left">
-          <thead class="bg-slate-900 text-slate-300">
-            <tr>
-              <th class="p-2.5">DATA DA BUSCA</th>
-              <th class="p-2.5">PEDIDO</th>
-              <th class="p-2.5">NOTAS</th>
-              <th class="p-2.5">OBSERVAÇÕES</th>
-              <th class="p-2.5">Possui Canhoto</th>
-              <th class="p-2.5">Voltar P/ Estoque</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    </section>
-  `;
+  return { rows: Array.isArray(rows) ? rows : [], error: null };
 }
 
 export default async function handler(req, res) {
@@ -93,7 +48,7 @@ export default async function handler(req, res) {
   }
 
   const body = req.body || {};
-  const hojeSemHora = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const hojeSemHora = new Date().toISOString().slice(0, 10);
 
   const payload = {
     data_busca: hojeSemHora,
@@ -111,8 +66,7 @@ export default async function handler(req, res) {
       .send(`<span class="text-rose-400">Pedido e NF são obrigatórios para lançar.</span>`);
   }
 
-  const url = `${supabaseUrl}/rest/v1/inputs_lancados`;
-  const resp = await fetch(url, {
+  const resp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados`, {
     method: "POST",
     headers: {
       apikey: serviceRoleKey,
@@ -130,18 +84,54 @@ export default async function handler(req, res) {
       .send(`<span class="text-rose-400">Erro Supabase: ${escapeHtml(errText)}</span>`);
   }
 
-  const central = await fetchCentralRows(supabaseUrl, serviceRoleKey);
+  const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
   const banner = `
     <div class="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
       Gravado no Supabase: Pedido <b>${escapeHtml(payload.pedido)}</b> | NF <b>${escapeHtml(payload.nota)}</b> | Data <b>${escapeHtml(hojeSemHora)}</b>.
     </div>
   `;
 
-  if (!central.ok) {
-    return res
-      .status(200)
-      .send(`${banner}<p class="text-rose-400 text-sm">Erro ao atualizar Central: ${escapeHtml(central.error)}</p>`);
-  }
+  const rowsHtml = rows
+    .map(
+      (r) => `
+      <tr class="border-t border-slate-800">
+        <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
+        <td class="p-2.5">${escapeHtml(r.pedido)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
+      </tr>`
+    )
+    .join("");
 
-  return res.status(200).send(renderCentralSection(central.rows, banner));
+  return res.status(200).send(`
+    <section id="historico-lancamentos" class="mt-5 space-y-2.5">
+      ${banner}
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
+        <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+      </div>
+      ${
+        error
+          ? `<p class="text-rose-400 text-sm">Erro ao atualizar histórico: ${escapeHtml(error)}</p>`
+          : `
+            <div class="overflow-x-auto rounded border border-slate-800">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-900 text-slate-300">
+                  <tr>
+                    <th class="p-2.5">DATA DA BUSCA</th>
+                    <th class="p-2.5">PEDIDO</th>
+                    <th class="p-2.5">NOTAS</th>
+                    <th class="p-2.5">OBSERVAÇÕES</th>
+                    <th class="p-2.5">Possui Canhoto</th>
+                    <th class="p-2.5">Voltar P/ Estoque</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>`
+      }
+    </section>
+  `);
 }

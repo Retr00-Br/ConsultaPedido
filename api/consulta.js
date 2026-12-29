@@ -8,6 +8,78 @@ function escapeHtml(v = "") {
     .replaceAll('"', "&quot;");
 }
 
+function formatDateOnly(value = "") {
+  return String(value || "").trim().slice(0, 10);
+}
+
+async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
+  const endpoint =
+    `${supabaseUrl}/rest/v1/inputs_lancados` +
+    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `&order=data_busca.desc,created_at.desc&limit=50`;
+
+  const resp = await fetch(endpoint, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+    },
+  });
+
+  if (!resp.ok) {
+    return { rows: [], error: await resp.text() };
+  }
+  const rows = await resp.json();
+  return { rows: Array.isArray(rows) ? rows : [], error: null };
+}
+
+function renderHistoricoHtml(rows, error = null, statusBanner = "") {
+  const rowsHtml = rows
+    .map(
+      (r) => `
+      <tr class="border-t border-slate-800">
+        <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
+        <td class="p-2.5">${escapeHtml(r.pedido)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <section id="historico-lancamentos" class="mt-5 space-y-2.5">
+      ${statusBanner}
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
+        <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+      </div>
+      ${
+        error
+          ? `<p class="text-rose-400 text-sm">Erro ao carregar histórico: ${escapeHtml(error)}</p>`
+          : rows.length === 0
+            ? `<p class="text-slate-400 text-sm">Nenhum lançamento registrado ainda.</p>`
+            : `
+              <div class="overflow-x-auto rounded border border-slate-800">
+                <table class="w-full text-sm text-left">
+                  <thead class="bg-slate-900 text-slate-300">
+                    <tr>
+                      <th class="p-2.5">DATA DA BUSCA</th>
+                      <th class="p-2.5">PEDIDO</th>
+                      <th class="p-2.5">NOTAS</th>
+                      <th class="p-2.5">OBSERVAÇÕES</th>
+                      <th class="p-2.5">Possui Canhoto</th>
+                      <th class="p-2.5">Voltar P/ Estoque</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>`
+      }
+    </section>
+  `;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
@@ -69,7 +141,7 @@ export default async function handler(req, res) {
           <td class="p-2.5">${escapeHtml(canhoto)}</td>
           <td class="p-2.5">${escapeHtml(voltar)}</td>
           <td class="p-2.5">
-            <form hx-post="/api/lancar" hx-target="#status-lancamento" hx-swap="innerHTML">
+            <form hx-post="/api/lancar" hx-target="#historico-lancamentos" hx-swap="outerHTML">
               <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
               <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
               <input type="hidden" name="observacoes" value="${escapeHtml(obs)}" />
@@ -84,6 +156,9 @@ export default async function handler(req, res) {
         </tr>`;
     })
     .join("");
+
+  const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
+  const historicoHtml = renderHistoricoHtml(rows, error);
 
   return res.status(200).send(`
     <div class="overflow-x-auto rounded border border-slate-800">
@@ -101,6 +176,6 @@ export default async function handler(req, res) {
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
-    <div id="status-lancamento" class="mt-3 text-emerald-400 text-sm"></div>
+    ${historicoHtml}
   `);
 }

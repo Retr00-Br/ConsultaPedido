@@ -15,18 +15,14 @@
         <p class="text-xs text-slate-400">Cruzamento por NF • Lançamento diário sem hora • Supabase</p>
       </div>
       <nav class="flex gap-2">
-        <button type="button" hx-get="/ui/consulta" hx-target="#conteudo-aba"
+        <button type="button" hx-get="/ui/consulta" hx-target="#conteudo-principal"
           class="px-4 py-2 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300">
-          Consulta &amp; Lançamento
-        </button>
-        <button type="button" hx-get="/ui/central" hx-target="#conteudo-aba"
-          class="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700 font-semibold">
-          Central de Inputs
+          Consulta de Pedidos
         </button>
       </nav>
     </header>
 
-    <section id="conteudo-aba" hx-get="/ui/consulta" hx-trigger="load">
+    <section id="conteudo-principal" hx-get="/ui/consulta" hx-trigger="load">
       <div class="text-slate-400 text-sm">Carregando interface...</div>
     </section>
   </main>

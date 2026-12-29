@@ -31,7 +31,7 @@ const FALLBACK_CONSULTA_HTML = `
     <input
       type="text"
       name="pedido"
-      placeholder="Digite o número do pedido (ex.: 64885)"
+      placeholder="Digite o número do pedido (ex.: 64673)"
       required
       class="px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100 w-72"
     />
