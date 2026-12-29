@@ -18,3 +18,17 @@ data/*.csv
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Segredos locais do Streamlit
+.streamlit/secrets.toml
+
+# Python / Streamlit
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Node / Vercel
+node_modules/
+.vercel/
