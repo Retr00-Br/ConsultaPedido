@@ -1,0 +1,7 @@
+mkdir -p streamlit-app
+cat << 'EOF' > streamlit-app/requirements.txt
+streamlit
+supabase
+pandas
+cryptography
+EOF
