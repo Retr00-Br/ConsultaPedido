@@ -9,6 +9,10 @@ function escapeHtml(value = "") {
     .replaceAll('"', "&quot;");
 }
 
+function formatDateOnly(value = "") {
+  return String(value || "").trim().slice(0, 10);
+}
+
 function readTemplateSafe(filename, fallbackHtml) {
   const candidates = [
     path.join(process.cwd(), "consulta-pedidos", "templates", filename),
@@ -39,13 +43,13 @@ const FALLBACK_CONSULTA_HTML = `
     <input
       type="text"
       name="pedido"
-      placeholder="Digite o número do pedido (ex.: 123456)"
+      placeholder="Digite o número do pedido (ex.: 64885)"
       required
       class="px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100 w-72"
     />
     <button
       type="submit"
-      class="px-4 py-2 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300"
+      class="px-4 py-2 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400"
     >
       Consultar
     </button>
@@ -56,12 +60,13 @@ const FALLBACK_CONSULTA_HTML = `
 `;
 
 const FALLBACK_CENTRAL_HTML = `
-<div class="space-y-3">
+<section id="bloco-central-inputs" class="mt-6 space-y-3">
   <div class="flex items-center justify-between">
     <h2 class="text-lg font-semibold text-slate-100">Central de Inputs</h2>
     <button
       hx-get="/ui/central"
-      hx-target="#conteudo-aba"
+      hx-target="#bloco-central-inputs"
+      hx-swap="outerHTML"
       class="px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm text-slate-200 hover:bg-slate-700"
     >
       Atualizar
@@ -74,7 +79,6 @@ const FALLBACK_CENTRAL_HTML = `
           <th class="p-2.5">DATA DA BUSCA</th>
           <th class="p-2.5">PEDIDO</th>
           <th class="p-2.5">NOTAS</th>
-          <th class="p-2.5">RUA DO PALLET</th>
           <th class="p-2.5">OBSERVAÇÕES</th>
           <th class="p-2.5">Possui Canhoto</th>
           <th class="p-2.5">Voltar P/ Estoque</th>
@@ -85,7 +89,7 @@ const FALLBACK_CENTRAL_HTML = `
       </tbody>
     </table>
   </div>
-</div>
+</section>
 `;
 
 function resolveTab(req) {
@@ -113,7 +117,11 @@ async function fetchCentralRows() {
     };
   }
 
-  const endpoint = `${supabaseUrl}/rest/v1/inputs_lancados?select=data_busca,pedido,nota,rua_pallet,observacoes,possui_canhoto,voltar_estoque&order=data_busca.desc,created_at.desc`;
+  const endpoint =
+    `${supabaseUrl}/rest/v1/inputs_lancados` +
+    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `&order=data_busca.desc,created_at.desc&limit=50`;
+
   const resp = await fetch(endpoint, {
     headers: {
       apikey: serviceRoleKey,
@@ -139,48 +147,46 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   const tab = resolveTab(req);
-
-  if (tab === "consulta") {
-    const html = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
-    return res.status(200).send(html);
-  }
-
-  const template = readTemplateSafe("central_partial.html", FALLBACK_CENTRAL_HTML);
+  const centralTemplate = readTemplateSafe("central_partial.html", FALLBACK_CENTRAL_HTML);
   const result = await fetchCentralRows();
 
+  let centralHtml;
   if (!result.ok) {
     const errRow = `
       <tr class="border-t border-slate-800">
-        <td colspan="7" class="p-3 text-rose-400">${escapeHtml(result.error)}</td>
+        <td colspan="6" class="p-3 text-rose-400">${escapeHtml(result.error)}</td>
       </tr>
     `;
-    const output = template.includes("{{ROWS_HTML}}")
-      ? template.replace("{{ROWS_HTML}}", errRow)
-      : `${template}<p class="mt-3 text-rose-400 text-sm">${escapeHtml(result.error)}</p>`;
-    return res.status(200).send(output);
+    centralHtml = centralTemplate.includes("{{ROWS_HTML}}")
+      ? centralTemplate.replace("{{ROWS_HTML}}", errRow)
+      : `${centralTemplate}<p class="mt-3 text-rose-400 text-sm">${escapeHtml(result.error)}</p>`;
+  } else {
+    const rowsHtml =
+      result.rows.length > 0
+        ? result.rows
+            .map(
+              (r) => `
+              <tr class="border-t border-slate-800">
+                <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
+                <td class="p-2.5">${escapeHtml(r.pedido)}</td>
+                <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+                <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+                <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+                <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
+              </tr>`
+            )
+            .join("")
+        : `<tr class="border-t border-slate-800"><td colspan="6" class="p-3 text-slate-400">Nenhum input lançado até o momento.</td></tr>`;
+
+    centralHtml = centralTemplate.includes("{{ROWS_HTML}}")
+      ? centralTemplate.replace("{{ROWS_HTML}}", rowsHtml)
+      : `${centralTemplate}<div class="mt-3">${rowsHtml}</div>`;
   }
 
-  const rowsHtml =
-    result.rows.length > 0
-      ? result.rows
-          .map(
-            (r) => `
-            <tr class="border-t border-slate-800">
-              <td class="p-2.5">${escapeHtml(r.data_busca)}</td>
-              <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-              <td class="p-2.5">${escapeHtml(r.nota)}</td>
-              <td class="p-2.5">${escapeHtml(r.rua_pallet || "Não Informado")}</td>
-              <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
-              <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-              <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
-            </tr>`
-          )
-          .join("")
-      : `<tr class="border-t border-slate-800"><td colspan="7" class="p-3 text-slate-400">Nenhum input lançado até o momento.</td></tr>`;
+  if (tab === "central") {
+    return res.status(200).send(centralHtml);
+  }
 
-  const html = template.includes("{{ROWS_HTML}}")
-    ? template.replace("{{ROWS_HTML}}", rowsHtml)
-    : `${template}<div class="mt-3">${rowsHtml}</div>`;
-
-  return res.status(200).send(html);
+  const consultaHtml = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+  return res.status(200).send(`${consultaHtml}${centralHtml}`);
 }
