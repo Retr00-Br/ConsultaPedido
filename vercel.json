@@ -1,8 +1,5 @@
 {
   "version": 2,
-  "buildCommand": "mkdir -p public && (cp templates/*.html public/ 2>/dev/null || cp ../templates/*.html public/ 2>/dev/null || true) && test -f public/layout.html",
-  "outputDirectory": "public",
-  "rewrites": [
-    { "source": "/", "destination": "/layout.html" }
-  ]
+  "buildCommand": "mkdir -p public && (cp consulta-pedidos/templates/*.html public/ 2>/dev/null || cp templates/*.html public/ 2>/dev/null) && cp public/layout.html public/index.html && test -f public/index.html",
+  "outputDirectory": "public"
 }
