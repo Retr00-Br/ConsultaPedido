@@ -36,12 +36,7 @@ function renderHistoricoOobHtml(rows, error = null) {
   const rowsHtml = rows
     .map((r) => {
       const nota = String(r.nota || "").trim() || "AGUARDANDO_NF";
-      const dataEntrega = formatDateOnly(r.data_entrega);
-      const cancelado =
-        Boolean(r.pedido_cancelado) ||
-        (!dataEntrega &&
-          r.observacoes === "Não Possui Romaneio" &&
-          nota !== "AGUARDANDO_NF");
+      const cancelado = Boolean(r.pedido_cancelado);
       const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
       const rowClass = cancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
@@ -241,3 +236,4 @@ export default async function handler(req, res) {
     ${historicoOobHtml}
   `);
 }
+```[cite: 27]
