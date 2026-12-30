@@ -161,7 +161,7 @@ const FALLBACK_CONSULTA_HTML = `
             <th class="p-2.5">DATA DA BUSCA</th>
             <th class="p-2.5">PEDIDO</th>
             <th class="p-2.5">NOTAS</th>
-            <th class="p-2.5">Pedidos Cancelados</th>
+            <th class="p-2.5">Pedido Cancelado</th>
             <th class="p-2.5">OBSERVAÇÕES</th>
             <th class="p-2.5">Possui Canhoto</th>
             <th class="p-2.5">Voltar P/ Estoque</th>
@@ -184,6 +184,7 @@ export default async function handler(req, res) {
   const temEstruturaCompleta =
     template.includes('name="pedido"') &&
     template.includes('id="filtro-voltar-estoque"') &&
+    template.includes("Pedido Cancelado") &&
     template.includes("{{HISTORICO_ROWS_HTML}}");
 
   if (!temEstruturaCompleta) {

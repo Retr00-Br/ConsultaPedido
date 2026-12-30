@@ -73,11 +73,13 @@ export default async function handler(req, res) {
     (String(body.pedido_cancelado || "").toLowerCase() === "true" ||
       (!dataEntrega && observacoesFinal === "Não Possui Romaneio" && notaFinal !== "AGUARDANDO_NF"));
 
-  const voltarEstoque = pedidoCancelado
-    ? "Sim"
-    : modoPendente
-      ? "Não"
-      : String(body.voltar_estoque || "").trim() || "Não";
+  const voltarManual = String(body.voltar_estoque || "").trim();
+  const voltarEstoque =
+    voltarManual === "Sim" || voltarManual === "Não"
+      ? voltarManual
+      : pedidoCancelado
+        ? "Sim"
+        : "Não";
 
   const payload = {
     data_busca: hojeSemHora,
@@ -97,7 +99,7 @@ export default async function handler(req, res) {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,
       "Content-Type": "application/json",
-      Prefer: "resolution=ignore-duplicates,return=minimal",
+      Prefer: "resolution=merge-duplicates,return=minimal",
     },
     body: JSON.stringify(payload),
   });
@@ -112,14 +114,14 @@ export default async function handler(req, res) {
   const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
   const banner = `
     <div class="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
-      Gravado no Supabase: Pedido <b>${escapeHtml(pedido)}</b> | NF <b>${escapeHtml(notaFinal)}</b> | Cancelado: <b>${pedidoCancelado ? "Sim" : "Não"}</b> | Voltar P/ Estoque: <b>${escapeHtml(voltarEstoque)}</b> | Data <b>${escapeHtml(hojeSemHora)}</b>.
+      Gravado no Supabase: Pedido <b>${escapeHtml(pedido)}</b> | NF <b>${escapeHtml(notaFinal)}</b> | Pedido Cancelado: <b>${pedidoCancelado ? "Sim" : "Não"}</b> | Voltar P/ Estoque: <b>${escapeHtml(voltarEstoque)}</b> | Data <b>${escapeHtml(hojeSemHora)}</b>.
     </div>
   `;
 
   const rowsHtml = rows
     .map((r) => {
       const cancelado = Boolean(r.pedido_cancelado);
-      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim();
+      const voltar = String(r.voltar_estoque || (cancelado ? "Sim" : "Não")).trim();
       const rowClass = cancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
         : voltar === "Sim"
@@ -131,10 +133,10 @@ export default async function handler(req, res) {
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
         <td class="p-2.5 font-mono">${escapeHtml(r.nota || "AGUARDANDO_NF")}</td>
-        <td class="p-2.5">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5">${escapeHtml(voltar)}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
       </tr>`;
     })
     .join("");
@@ -171,7 +173,7 @@ export default async function handler(req, res) {
                     <th class="p-2.5">DATA DA BUSCA</th>
                     <th class="p-2.5">PEDIDO</th>
                     <th class="p-2.5">NOTAS</th>
-                    <th class="p-2.5">Pedidos Cancelados</th>
+                    <th class="p-2.5">Pedido Cancelado</th>
                     <th class="p-2.5">OBSERVAÇÕES</th>
                     <th class="p-2.5">Possui Canhoto</th>
                     <th class="p-2.5">Voltar P/ Estoque</th>
