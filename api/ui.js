@@ -86,7 +86,7 @@ async function fetchHistoricoInicial() {
         (!dataEntrega &&
           r.observacoes === "Não Possui Romaneio" &&
           nota !== "AGUARDANDO_NF");
-      const voltar = String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
+      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
       const rowClass = cancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
         : voltar === "Sim"
@@ -98,25 +98,25 @@ async function fetchHistoricoInicial() {
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
         <td class="p-2.5 font-mono">${escapeHtml(nota)}</td>
-        <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
-        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
-        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
         <td class="p-2.5">
-          <form hx-post="/api/estoque" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center gap-1.5">
+          <form hx-post="/api/cancelado" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center">
             <input type="hidden" name="id" value="${escapeHtml(r.id ?? "")}" />
             <input type="hidden" name="data_busca" value="${escapeHtml(formatDateOnly(r.data_busca))}" />
             <input type="hidden" name="pedido" value="${escapeHtml(r.pedido)}" />
             <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
             <select
-              name="voltar_estoque"
+              name="pedido_cancelado"
               onchange="this.form.requestSubmit()"
               class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold"
             >
-              <option value="Sim" ${voltar === "Sim" ? "selected" : ""}>Sim</option>
-              <option value="Não" ${voltar === "Não" ? "selected" : ""}>Não</option>
+              <option value="Sim" ${cancelado ? "selected" : ""}>Sim</option>
+              <option value="Não" ${!cancelado ? "selected" : ""}>Não</option>
             </select>
           </form>
         </td>
+        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
       </tr>`;
     })
     .join("");

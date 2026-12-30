@@ -24,11 +24,13 @@ export default async function handler(req, res) {
   if (!supabaseUrl || !serviceRoleKey) {
     return res
       .status(500)
-      .send(`<span class="text-rose-400">SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.</span>`);
+      .send("<span class='text-rose-400'>SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.</span>");
   }
 
   const body = req.body || {};
-  const voltarEstoque = String(body.voltar_estoque || "").trim() === "Sim" ? "Sim" : "Não";
+  const cancelado =
+    String(body.pedido_cancelado || "").trim().toLowerCase() === "true" ||
+    String(body.pedido_cancelado || "").trim() === "Sim";
   const id = String(body.id || "").trim();
   const dataBusca = formatDateOnly(body.data_busca);
   const pedido = String(body.pedido || "").trim();
@@ -36,32 +38,22 @@ export default async function handler(req, res) {
 
   const filter = id
     ? `id=eq.${encodeURIComponent(id)}`
-    : `data_busca=eq.${encodeURIComponent(dataBusca)}&pedido=eq.${encodeURIComponent(pedido)}&nota=eq.${encodeURIComponent(nota)}`;
-
-  const patchResp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados?${filter}`, {
-    method: "PATCH",
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+    : `data_busca=eq.${encodeURIComponent(dataBusca)}&pedido=eq.${encodeURIComponent(pedido)}&nota=eq.${encodeURIComponent(nota)}`;  const patchPayload = cancelado ? { pedido_cancelado: true, voltar_estoque: "Sim" } : { pedido_cancelado: false };  const patchResp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados?${filter}`, { method: "PATCH", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
       "Content-Type": "application/json",
       Prefer: "return=minimal",
     },
-    body: JSON.stringify({ voltar_estoque: voltarEstoque }),
+    body: JSON.stringify(patchPayload),
   });
 
   if (!patchResp.ok) {
     const errText = await patchResp.text();
     return res
       .status(500)
-      .send(`<span class="text-rose-400">Erro ao atualizar estoque: ${escapeHtml(errText)}</span>`);
+      .send(`<span class='text-rose-400'>Erro ao atualizar cancelamento: ${escapeHtml(errText)}</span>`);
   }
 
   const histResp = await fetch(
-    `${supabaseUrl}/rest/v1/inputs_lancados?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega&order=data_busca.desc,created_at.desc&limit=50`,
-    {
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
+    `${supabaseUrl}/rest/v1/inputs_lancados?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega&order=data_busca.desc,created_at.desc&limit=50`, { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
       },
     }
   );
@@ -71,13 +63,13 @@ export default async function handler(req, res) {
     .map((r) => {
       const notaRow = String(r.nota || "").trim() || "AGUARDANDO_NF";
       const dataEntrega = formatDateOnly(r.data_entrega);
-      const cancelado =
+      const isCancelado =
         Boolean(r.pedido_cancelado) ||
         (!dataEntrega &&
           r.observacoes === "Não Possui Romaneio" &&
           notaRow !== "AGUARDANDO_NF");
-      const voltar = String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
-      const rowClass = cancelado
+      const voltar = isCancelado ? "Sim" : String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
+      const rowClass = isCancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
         : voltar === "Sim"
           ? "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100"
@@ -88,25 +80,25 @@ export default async function handler(req, res) {
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
         <td class="p-2.5 font-mono">${escapeHtml(notaRow)}</td>
-        <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
-        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
-        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
         <td class="p-2.5">
-          <form hx-post="/api/estoque" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center gap-1.5">
+          <form hx-post="/api/cancelado" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center">
             <input type="hidden" name="id" value="${escapeHtml(r.id ?? "")}" />
             <input type="hidden" name="data_busca" value="${escapeHtml(formatDateOnly(r.data_busca))}" />
             <input type="hidden" name="pedido" value="${escapeHtml(r.pedido)}" />
             <input type="hidden" name="nota" value="${escapeHtml(notaRow)}" />
             <select
-              name="voltar_estoque"
+              name="pedido_cancelado"
               onchange="this.form.requestSubmit()"
               class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold"
             >
-              <option value="Sim" ${voltar === "Sim" ? "selected" : ""}>Sim</option>
-              <option value="Não" ${voltar === "Não" ? "selected" : ""}>Não</option>
+              <option value="Sim" ${isCancelado ? "selected" : ""}>Sim</option>
+              <option value="Não" ${!isCancelado ? "selected" : ""}>Não</option>
             </select>
           </form>
         </td>
+        <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
+        <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
       </tr>`;
     })
     .join("");
@@ -114,7 +106,7 @@ export default async function handler(req, res) {
   return res.status(200).send(`
     <section id="historico-lancamentos" class="mt-5 space-y-2.5">
       <div class="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
-        Estoque atualizado manualmente: Pedido <b>${escapeHtml(pedido)}</b> | NF <b>${escapeHtml(nota)}</b> → <b>${escapeHtml(voltarEstoque)}</b>.
+        Status atualizado: Pedido <b>${escapeHtml(pedido)}</b> \vert{} NF <b>${escapeHtml(nota)}</b> → Pedido Cancelado: <b>${cancelado ? "Sim" : "Não"}</b>.
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
