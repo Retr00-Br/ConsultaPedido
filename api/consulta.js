@@ -12,35 +12,10 @@ function formatDateOnly(value = "") {
   return String(value || "").trim().slice(0, 10);
 }
 
-function avaliarStatusLinha(linha) {
-  const dataEntrega = formatDateOnly(linha.data_entrega);
-  const possuiRomaneio = Boolean(linha.possui_romaneio);
-  const possuiCanhoto = Boolean(linha.possui_canhoto);
-  const cancelado = !dataEntrega && !possuiRomaneio;
-  const voltarEstoque = cancelado ? "Sim" : linha.voltar_estoque ? "Sim" : "Não";
-
-  let rowClass = "border-t border-slate-800";
-  if (cancelado) {
-    rowClass = "border-t border-rose-800/70 bg-rose-950/60 text-rose-100";
-  } else if (voltarEstoque === "Sim") {
-    rowClass = "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100";
-  }
-
-  return {
-    dataEntrega,
-    cancelado,
-    canceladoLabel: cancelado ? "Sim" : "Não",
-    obs: possuiRomaneio ? "Possui Romaneio" : "Não Possui Romaneio",
-    canhoto: possuiCanhoto ? "Possui canhoto no sistema" : "Não possui canhoto",
-    voltarEstoque,
-    rowClass,
-  };
-}
-
 async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
+    `?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
     `&order=data_busca.desc,created_at.desc&limit=50`;
 
   const resp = await fetch(endpoint, {
@@ -67,7 +42,7 @@ function renderHistoricoOobHtml(rows, error = null) {
         (!dataEntrega &&
           r.observacoes === "Não Possui Romaneio" &&
           nota !== "AGUARDANDO_NF");
-      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim();
+      const voltar = String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
       const rowClass = cancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
         : voltar === "Sim"
@@ -82,7 +57,22 @@ function renderHistoricoOobHtml(rows, error = null) {
         <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
+        <td class="p-2.5">
+          <form hx-post="/api/estoque" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center gap-1.5">
+            <input type="hidden" name="id" value="${escapeHtml(r.id ?? "")}" />
+            <input type="hidden" name="data_busca" value="${escapeHtml(formatDateOnly(r.data_busca))}" />
+            <input type="hidden" name="pedido" value="${escapeHtml(r.pedido)}" />
+            <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
+            <select
+              name="voltar_estoque"
+              onchange="this.form.requestSubmit()"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold"
+            >
+              <option value="Sim" ${voltar === "Sim" ? "selected" : ""}>Sim</option>
+              <option value="Não" ${voltar === "Não" ? "selected" : ""}>Não</option>
+            </select>
+          </form>
+        </td>
       </tr>`;
     })
     .join("");
@@ -185,7 +175,6 @@ export default async function handler(req, res) {
         <form hx-post="/api/lancar" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex flex-wrap gap-2 items-center">
           <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
           <input type="hidden" name="modo_pendente" value="1" />
-          <input type="hidden" name="voltar_estoque" value="Não" />
           <button type="submit" class="px-3 py-1.5 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300 text-sm">
             Lançar Pedido Sem NF / Romaneio
           </button>
@@ -198,26 +187,31 @@ export default async function handler(req, res) {
   const rowsHtml = linhas
     .map((l) => {
       const nota = String(l.nota || "").trim();
-      const st = avaliarStatusLinha(l);
+      const dataEntrega = formatDateOnly(l.data_entrega);
+      const possuiRomaneio = Boolean(l.possui_romaneio);
+      const possuiCanhoto = Boolean(l.possui_canhoto);
+      const pedidoCancelado = !dataEntrega && !possuiRomaneio;
+      const obs = possuiRomaneio ? "Possui Romaneio" : "Não Possui Romaneio";
+      const canhoto = possuiCanhoto ? "Possui canhoto no sistema" : "Não possui canhoto";
+      const voltarConsulta = l.voltar_estoque ? "Sim" : "Não";
       const notaCifrada = keyB64 && nota ? encryptField(keyB64, nota) : "";
 
       return `
-        <tr class="${st.rowClass}" data-voltar="${escapeHtml(st.voltarEstoque)}">
+        <tr class="border-t border-slate-800">
           <td class="p-2.5">${escapeHtml(pedido)}</td>
           <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(nota || "AGUARDANDO_NF")}</td>
-          <td class="p-2.5 font-semibold">${escapeHtml(st.canceladoLabel)}</td>
-          <td class="p-2.5">${escapeHtml(st.obs)}</td>
-          <td class="p-2.5">${escapeHtml(st.canhoto)}</td>
-          <td class="p-2.5 font-semibold">${escapeHtml(st.voltarEstoque)}</td>
+          <td class="p-2.5">${escapeHtml(obs)}</td>
+          <td class="p-2.5">${escapeHtml(canhoto)}</td>
+          <td class="p-2.5">${escapeHtml(voltarConsulta)}</td>
           <td class="p-2.5">
             <form hx-post="/api/lancar" hx-target="#historico-lancamentos" hx-swap="outerHTML">
               <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
               <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
-              <input type="hidden" name="data_entrega" value="${escapeHtml(st.dataEntrega)}" />
-              <input type="hidden" name="pedido_cancelado" value="${st.cancelado ? "true" : "false"}" />
-              <input type="hidden" name="observacoes" value="${escapeHtml(st.obs)}" />
-              <input type="hidden" name="possui_canhoto" value="${escapeHtml(st.canhoto)}" />
-              <input type="hidden" name="voltar_estoque" value="${escapeHtml(st.voltarEstoque)}" />
+              <input type="hidden" name="data_entrega" value="${escapeHtml(dataEntrega)}" />
+              <input type="hidden" name="pedido_cancelado" value="${pedidoCancelado ? "true" : "false"}" />
+              <input type="hidden" name="observacoes" value="${escapeHtml(obs)}" />
+              <input type="hidden" name="possui_canhoto" value="${escapeHtml(canhoto)}" />
+              <input type="hidden" name="voltar_estoque" value="${escapeHtml(voltarConsulta)}" />
               <input type="hidden" name="nota_cifrada" value="${escapeHtml(notaCifrada)}" />
               <button type="submit" class="px-3 py-1 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300">
                 Lançar
@@ -235,7 +229,6 @@ export default async function handler(req, res) {
           <tr>
             <th class="p-2.5">PEDIDO</th>
             <th class="p-2.5">NOTAS</th>
-            <th class="p-2.5">Pedido Cancelado</th>
             <th class="p-2.5">OBSERVAÇÕES</th>
             <th class="p-2.5">Possui Canhoto</th>
             <th class="p-2.5">Voltar P/ Estoque</th>

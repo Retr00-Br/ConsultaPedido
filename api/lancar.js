@@ -13,7 +13,7 @@ function formatDateOnly(value = "") {
 async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
+    `?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
     `&order=data_busca.desc,created_at.desc&limit=50`;
 
   const resp = await fetch(endpoint, {
@@ -120,8 +120,14 @@ export default async function handler(req, res) {
 
   const rowsHtml = rows
     .map((r) => {
-      const cancelado = Boolean(r.pedido_cancelado);
-      const voltar = String(r.voltar_estoque || (cancelado ? "Sim" : "Não")).trim();
+      const notaRow = String(r.nota || "").trim() || "AGUARDANDO_NF";
+      const dataEntregaRow = formatDateOnly(r.data_entrega);
+      const cancelado =
+        Boolean(r.pedido_cancelado) ||
+        (!dataEntregaRow &&
+          r.observacoes === "Não Possui Romaneio" &&
+          notaRow !== "AGUARDANDO_NF");
+      const voltar = String(r.voltar_estoque || "Não").trim() === "Sim" ? "Sim" : "Não";
       const rowClass = cancelado
         ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
         : voltar === "Sim"
@@ -132,11 +138,26 @@ export default async function handler(req, res) {
       <tr class="${rowClass}" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-        <td class="p-2.5 font-mono">${escapeHtml(r.nota || "AGUARDANDO_NF")}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(notaRow)}</td>
         <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
+        <td class="p-2.5">
+          <form hx-post="/api/estoque" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex items-center gap-1.5">
+            <input type="hidden" name="id" value="${escapeHtml(r.id ?? "")}" />
+            <input type="hidden" name="data_busca" value="${escapeHtml(formatDateOnly(r.data_busca))}" />
+            <input type="hidden" name="pedido" value="${escapeHtml(r.pedido)}" />
+            <input type="hidden" name="nota" value="${escapeHtml(notaRow)}" />
+            <select
+              name="voltar_estoque"
+              onchange="this.form.requestSubmit()"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold"
+            >
+              <option value="Sim" ${voltar === "Sim" ? "selected" : ""}>Sim</option>
+              <option value="Não" ${voltar === "Não" ? "selected" : ""}>Não</option>
+            </select>
+          </form>
+        </td>
       </tr>`;
     })
     .join("");
