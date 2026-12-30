@@ -26,5 +26,21 @@
       <div class="text-slate-400 text-sm">Carregando interface...</div>
     </section>
   </main>
+
+  <script>
+    function filtrarHistoricoEstoque() {
+      const sel = document.getElementById("filtro-voltar-estoque");
+      const tbody = document.getElementById("linhas-historico");
+      if (!sel || !tbody) return;
+      const alvo = sel.value;
+      for (const tr of tbody.querySelectorAll("tr[data-voltar]")) {
+        const val = tr.getAttribute("data-voltar");
+        tr.style.display = alvo === "ALL" || val === alvo ? "" : "none";
+      }
+    }
+
+    document.body.addEventListener("htmx:afterSwap", filtrarHistoricoEstoque);
+    document.body.addEventListener("htmx:oobAfterSwap", filtrarHistoricoEstoque);
+  </script>
 </body>
 </html>

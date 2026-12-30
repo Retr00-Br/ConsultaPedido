@@ -104,13 +104,13 @@ const FALLBACK_CONSULTA_HTML = `
     <input
       type="text"
       name="pedido"
-      placeholder="Digite o número do pedido (ex.: 64673)"
+      placeholder="Digite o número do pedido (PV)"
       required
-      class="px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100 w-72"
+      class="flex-1 min-w-[240px] px-3 py-2 rounded bg-slate-900 border border-slate-700 text-slate-100 focus:outline-none focus:border-amber-400"
     />
     <button
       type="submit"
-      class="px-4 py-2 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400"
+      class="px-5 py-2 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400"
     >
       Consultar
     </button>
@@ -159,32 +159,24 @@ const FALLBACK_CONSULTA_HTML = `
     </div>
   </section>
 </div>
-<script>
-  function filtrarHistoricoEstoque() {
-    const sel = document.getElementById("filtro-voltar-estoque");
-    const tbody = document.getElementById("linhas-historico");
-    if (!sel || !tbody) return;
-    const alvo = sel.value;
-    for (const tr of tbody.querySelectorAll("tr[data-voltar]")) {
-      const val = tr.getAttribute("data-voltar");
-      tr.style.display = (alvo === "ALL" || val === alvo) ? "" : "none";
-    }
-  }
-  document.body.addEventListener("htmx:afterSwap", () => filtrarHistoricoEstoque());
-  document.body.addEventListener("htmx:oobAfterSwap", () => filtrarHistoricoEstoque());
-</script>
 `;
 
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
 
-  const template = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
-  const rowsHtml = await fetchHistoricoInicial();
+  let template = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+  const temEstruturaCompleta =
+    template.includes('name="pedido"') &&
+    template.includes('id="filtro-voltar-estoque"') &&
+    template.includes("{{HISTORICO_ROWS_HTML}}");
 
-  const html = template.includes("{{HISTORICO_ROWS_HTML}}")
-    ? template.replace("{{HISTORICO_ROWS_HTML}}", rowsHtml)
-    : `${template}\n<!-- histórico carregado -->`;
+  if (!temEstruturaCompleta) {
+    template = FALLBACK_CONSULTA_HTML;
+  }
+
+  const rowsHtml = await fetchHistoricoInicial();
+  const html = template.replace("{{HISTORICO_ROWS_HTML}}", rowsHtml);
 
   return res.status(200).send(html);
 }
