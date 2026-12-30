@@ -48,17 +48,7 @@ export default async function handler(req, res) {
 
   const filter = id
     ? `id=eq.${encodeURIComponent(id)}`
-    : `data_busca=eq.${encodeURIComponent(dataBusca)}&pedido=eq.${encodeURIComponent(pedido)}&nota=eq.${encodeURIComponent(nota)}`;
-
-  const patchPayload = cancelado
-    ? { pedido_cancelado: true, voltar_estoque: "Sim" }
-    : { pedido_cancelado: false };
-
-  const patchResp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados?${filter}`, {
-    method: "PATCH",
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+    : `data_busca=eq.${encodeURIComponent(dataBusca)}&pedido=eq.${encodeURIComponent(pedido)}&nota=eq.${encodeURIComponent(nota)}`;  const patchPayload = cancelado ? { pedido_cancelado: true, voltar_estoque: "Sim" } : { pedido_cancelado: false };  const patchResp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados?${filter}`, { method: "PATCH", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
       "Content-Type": "application/json",
       Prefer: "return=representation",
     },
@@ -80,11 +70,7 @@ export default async function handler(req, res) {
   }
 
   const histResp = await fetch(
-    `${supabaseUrl}/rest/v1/inputs_lancados?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega&order=data_busca.desc,created_at.desc&limit=50`,
-    {
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
+    `${supabaseUrl}/rest/v1/inputs_lancados?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega&order=data_busca.desc,created_at.desc&limit=50`, { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
       },
     }
   );
@@ -139,7 +125,7 @@ export default async function handler(req, res) {
   return res.status(200).send(`
     <section id="historico-lancamentos" class="mt-5 space-y-2.5">
       <div class="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
-        Status atualizado: Pedido <b>${escapeHtml(pedido)}</b> | NF <b>${escapeHtml(nota)}</b> → Pedido Cancelado: <b>${cancelado ? "Sim" : "Não"}</b>.
+        Status atualizado: Pedido <b>${escapeHtml(pedido)}</b> \vert{} NF <b>${escapeHtml(nota)}</b> → Pedido Cancelado: <b>${cancelado ? "Sim" : "Não"}</b>.
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
@@ -178,4 +164,3 @@ export default async function handler(req, res) {
     </section>
   `);
 }
-```[cite: 27]

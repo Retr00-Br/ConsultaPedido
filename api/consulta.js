@@ -14,14 +14,7 @@ function formatDateOnly(value = "") {
 
 async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
-    `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
-    `&order=data_busca.desc,created_at.desc&limit=50`;
-
-  const resp = await fetch(endpoint, {
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+    `${supabaseUrl}/rest/v1/inputs_lancados` + `?select=id,data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` + `&order=data_busca.desc,created_at.desc&limit=50`;  const resp = await fetch(endpoint, { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
     },
   });
 
@@ -141,12 +134,7 @@ export default async function handler(req, res) {
   const endpoint =
     `${supabaseUrl}/rest/v1/base_pedidos_nf` +
     `?select=pedido,nota,data_entrega,possui_romaneio,possui_canhoto,voltar_estoque` +
-    `&pedido=eq.${encodeURIComponent(pedido)}&order=nota.asc`;
-
-  const resp = await fetch(endpoint, {
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+    `&pedido=eq.${encodeURIComponent(pedido)}&order=nota.asc`;  const resp = await fetch(endpoint, { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
     },
   });
 
@@ -154,7 +142,7 @@ export default async function handler(req, res) {
     const errText = await resp.text();
     return res
       .status(500)
-      .send(`<p class='text-rose-400'>Erro ao consultar Supabase (${resp.status}): ${escapeHtml(errText)}</p>`);
+      .send(`<p class='text-rose-400'>Erro ao consultar Supabase (${resp.status}):${escapeHtml(errText)}</p>`);
   }
 
   const linhas = await resp.json();
@@ -236,4 +224,3 @@ export default async function handler(req, res) {
     ${historicoOobHtml}
   `);
 }
-```[cite: 27]

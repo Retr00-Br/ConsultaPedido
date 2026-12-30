@@ -46,14 +46,7 @@ async function fetchHistoricoInicial() {
   }
 
   const endpoint =
-    `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=id,data_busca,pedido,nota,data_entrega,pedido_cancelado,observacoes,possui_canhoto,voltar_estoque` +
-    `&order=data_busca.desc,created_at.desc&limit=50`;
-
-  const resp = await fetch(endpoint, {
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+    `${supabaseUrl}/rest/v1/inputs_lancados` + `?select=id,data_busca,pedido,nota,data_entrega,pedido_cancelado,observacoes,possui_canhoto,voltar_estoque` + `&order=data_busca.desc,created_at.desc&limit=50`;  const resp = await fetch(endpoint, { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`,
     },
   });
 
@@ -62,7 +55,7 @@ async function fetchHistoricoInicial() {
     return `
       <tr>
         <td colspan="7" class="p-3 text-rose-400">
-          Erro ao carregar histórico (${resp.status}): ${escapeHtml(errText)}
+          Erro ao carregar histórico (${resp.status}):${escapeHtml(errText)}
         </td>
       </tr>`;
   }
@@ -190,20 +183,29 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
 
-  let template = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
-  const temEstruturaCompleta =
-    template.includes('name="pedido"') &&
-    template.includes('id="filtro-voltar-estoque"') &&
-    template.includes("Pedido Cancelado") &&
-    template.includes("{{HISTORICO_ROWS_HTML}}");
+  try {
+    let template = readTemplateSafe("consulta_partial.html", FALLBACK_CONSULTA_HTML);
+    const temEstruturaCompleta =
+      template.includes('name="pedido"') &&
+      template.includes('id="filtro-voltar-estoque"') &&
+      template.includes("Pedido Cancelado") &&
+      template.includes("{{HISTORICO_ROWS_HTML}}");
 
-  if (!temEstruturaCompleta) {
-    template = FALLBACK_CONSULTA_HTML;
+    if (!temEstruturaCompleta) {
+      template = FALLBACK_CONSULTA_HTML;
+    }
+
+    const rowsHtml = await fetchHistoricoInicial();
+    const html = template.replace("{{HISTORICO_ROWS_HTML}}", rowsHtml);
+
+    return res.status(200).send(html);
+  } catch (err) {
+    return res
+      .status(200)
+      .send(
+        `<div class="rounded border border-rose-700/70 bg-rose-950/60 p-4 text-sm text-rose-200">` +
+          `Erro interno em /api/ui: ${escapeHtml(err?.message || String(err))}` +
+        `</div>`
+      );
   }
-
-  const rowsHtml = await fetchHistoricoInicial();
-  const html = template.replace("{{HISTORICO_ROWS_HTML}}", rowsHtml);
-
-  return res.status(200).send(html);
 }
-```[cite: 26]
