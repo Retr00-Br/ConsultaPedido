@@ -13,7 +13,7 @@ function formatDateOnly(value = "") {
 async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
     `&order=data_busca.desc,created_at.desc&limit=50`;
 
   const resp = await fetch(endpoint, {
@@ -49,22 +49,47 @@ export default async function handler(req, res) {
 
   const body = req.body || {};
   const hojeSemHora = new Date().toISOString().slice(0, 10);
+  const pedido = String(body.pedido || "").trim();
+  const modoPendente = String(body.modo_pendente || "") === "1";
+
+  if (!pedido) {
+    return res
+      .status(400)
+      .send(`<span class="text-rose-400">Pedido é obrigatório para lançar.</span>`);
+  }
+
+  const dataEntrega = formatDateOnly(body.data_entrega) || null;
+  const notaInformada = String(body.nota || "").trim();
+  const notaFinal = modoPendente ? "AGUARDANDO_NF" : notaInformada || "AGUARDANDO_NF";
+  const observacoesFinal = modoPendente
+    ? "Aguardando NF e Romaneio"
+    : String(body.observacoes || "").trim() || "Não Possui Romaneio";
+  const canhotoFinal = modoPendente
+    ? "Pendente"
+    : String(body.possui_canhoto || "").trim() || "Não possui canhoto";
+
+  const pedidoCancelado =
+    !modoPendente &&
+    (String(body.pedido_cancelado || "").toLowerCase() === "true" ||
+      (!dataEntrega && observacoesFinal === "Não Possui Romaneio" && notaFinal !== "AGUARDANDO_NF"));
+
+  const voltarEstoque = pedidoCancelado
+    ? "Sim"
+    : modoPendente
+      ? "Não"
+      : String(body.voltar_estoque || "").trim() || "Não";
 
   const payload = {
     data_busca: hojeSemHora,
-    pedido: String(body.pedido || "").trim(),
-    nota: String(body.nota || "").trim(),
-    observacoes: String(body.observacoes || "").trim(),
-    possui_canhoto: String(body.possui_canhoto || "").trim(),
-    voltar_estoque: String(body.voltar_estoque || "").trim(),
+    pedido,
+    nota: notaFinal,
+    data_entrega: dataEntrega,
+    pedido_cancelado: pedidoCancelado,
+    observacoes: observacoesFinal,
+    possui_canhoto: canhotoFinal,
+    voltar_estoque: voltarEstoque,
     payload_cifrado: String(body.nota_cifrada || "").trim(),
   };
-
-  if (!payload.pedido || !payload.nota) {
-    return res
-      .status(400)
-      .send(`<span class="text-rose-400">Pedido e NF são obrigatórios para lançar.</span>`);
-  }
 
   const resp = await fetch(`${supabaseUrl}/rest/v1/inputs_lancados`, {
     method: "POST",
@@ -87,18 +112,26 @@ export default async function handler(req, res) {
   const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
   const banner = `
     <div class="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
-      Gravado no Supabase: Pedido <b>${escapeHtml(payload.pedido)}</b> | NF <b>${escapeHtml(payload.nota)}</b> | Data <b>${escapeHtml(hojeSemHora)}</b>.
+      Gravado no Supabase: Pedido <b>${escapeHtml(pedido)}</b> | NF <b>${escapeHtml(notaFinal)}</b> | Cancelado: <b>${pedidoCancelado ? "Sim" : "Não"}</b> | Voltar P/ Estoque: <b>${escapeHtml(voltarEstoque)}</b> | Data <b>${escapeHtml(hojeSemHora)}</b>.
     </div>
   `;
 
   const rowsHtml = rows
     .map((r) => {
-      const voltar = String(r.voltar_estoque || "").trim();
+      const cancelado = Boolean(r.pedido_cancelado);
+      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim();
+      const rowClass = cancelado
+        ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
+        : voltar === "Sim"
+          ? "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100"
+          : "border-t border-slate-800";
+
       return `
-      <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
+      <tr class="${rowClass}" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(r.nota || "AGUARDANDO_NF")}</td>
+        <td class="p-2.5">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
         <td class="p-2.5">${escapeHtml(voltar)}</td>
@@ -138,6 +171,7 @@ export default async function handler(req, res) {
                     <th class="p-2.5">DATA DA BUSCA</th>
                     <th class="p-2.5">PEDIDO</th>
                     <th class="p-2.5">NOTAS</th>
+                    <th class="p-2.5">Pedidos Cancelados</th>
                     <th class="p-2.5">OBSERVAÇÕES</th>
                     <th class="p-2.5">Possui Canhoto</th>
                     <th class="p-2.5">Voltar P/ Estoque</th>

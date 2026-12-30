@@ -39,7 +39,7 @@ async function fetchHistoricoInicial() {
   if (!supabaseUrl || !serviceRoleKey) {
     return `
       <tr>
-        <td colspan="6" class="p-3 text-rose-400">
+        <td colspan="7" class="p-3 text-rose-400">
           SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas na Vercel.
         </td>
       </tr>`;
@@ -47,7 +47,7 @@ async function fetchHistoricoInicial() {
 
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `?select=data_busca,pedido,nota,data_entrega,pedido_cancelado,observacoes,possui_canhoto,voltar_estoque` +
     `&order=data_busca.desc,created_at.desc&limit=50`;
 
   const resp = await fetch(endpoint, {
@@ -61,7 +61,7 @@ async function fetchHistoricoInicial() {
     const errText = await resp.text();
     return `
       <tr>
-        <td colspan="6" class="p-3 text-rose-400">
+        <td colspan="7" class="p-3 text-rose-400">
           Erro ao carregar histórico (${resp.status}): ${escapeHtml(errText)}
         </td>
       </tr>`;
@@ -71,7 +71,7 @@ async function fetchHistoricoInicial() {
   if (!Array.isArray(rows) || rows.length === 0) {
     return `
       <tr>
-        <td colspan="6" class="p-3 text-slate-400">
+        <td colspan="7" class="p-3 text-slate-400">
           Consulte um pedido ou realize um lançamento para carregar o histórico.
         </td>
       </tr>`;
@@ -79,15 +79,29 @@ async function fetchHistoricoInicial() {
 
   return rows
     .map((r) => {
-      const voltar = String(r.voltar_estoque || "").trim();
+      const nota = String(r.nota || "").trim() || "AGUARDANDO_NF";
+      const dataEntrega = formatDateOnly(r.data_entrega);
+      const cancelado =
+        Boolean(r.pedido_cancelado) ||
+        (!dataEntrega &&
+          r.observacoes === "Não Possui Romaneio" &&
+          nota !== "AGUARDANDO_NF");
+      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim();
+      const rowClass = cancelado
+        ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
+        : voltar === "Sim"
+          ? "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100"
+          : "border-t border-slate-800";
+
       return `
-      <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
+      <tr class="${rowClass}" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(nota)}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5">${escapeHtml(voltar)}</td>
+        <td class="p-2.5 font-semibold">${escapeHtml(voltar)}</td>
       </tr>`;
     })
     .join("");
@@ -147,6 +161,7 @@ const FALLBACK_CONSULTA_HTML = `
             <th class="p-2.5">DATA DA BUSCA</th>
             <th class="p-2.5">PEDIDO</th>
             <th class="p-2.5">NOTAS</th>
+            <th class="p-2.5">Pedidos Cancelados</th>
             <th class="p-2.5">OBSERVAÇÕES</th>
             <th class="p-2.5">Possui Canhoto</th>
             <th class="p-2.5">Voltar P/ Estoque</th>

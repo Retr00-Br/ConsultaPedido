@@ -12,10 +12,35 @@ function formatDateOnly(value = "") {
   return String(value || "").trim().slice(0, 10);
 }
 
+function avaliarStatusLinha(linha) {
+  const dataEntrega = formatDateOnly(linha.data_entrega);
+  const possuiRomaneio = Boolean(linha.possui_romaneio);
+  const possuiCanhoto = Boolean(linha.possui_canhoto);
+  const cancelado = !dataEntrega && !possuiRomaneio;
+  const voltarEstoque = cancelado ? "Sim" : linha.voltar_estoque ? "Sim" : "Não";
+
+  let rowClass = "border-t border-slate-800";
+  if (cancelado) {
+    rowClass = "border-t border-rose-800/70 bg-rose-950/60 text-rose-100";
+  } else if (voltarEstoque === "Sim") {
+    rowClass = "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100";
+  }
+
+  return {
+    dataEntrega,
+    cancelado,
+    canceladoLabel: cancelado ? "Sim" : "Não",
+    obs: possuiRomaneio ? "Possui Romaneio" : "Não Possui Romaneio",
+    canhoto: possuiCanhoto ? "Possui canhoto no sistema" : "Não possui canhoto",
+    voltarEstoque,
+    rowClass,
+  };
+}
+
 async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
   const endpoint =
     `${supabaseUrl}/rest/v1/inputs_lancados` +
-    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque` +
+    `?select=data_busca,pedido,nota,observacoes,possui_canhoto,voltar_estoque,pedido_cancelado,data_entrega` +
     `&order=data_busca.desc,created_at.desc&limit=50`;
 
   const resp = await fetch(endpoint, {
@@ -35,12 +60,20 @@ async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
 function renderHistoricoOobHtml(rows, error = null) {
   const rowsHtml = rows
     .map((r) => {
-      const voltar = String(r.voltar_estoque || "").trim();
+      const cancelado = Boolean(r.pedido_cancelado) || (!formatDateOnly(r.data_entrega) && r.observacoes === "Não Possui Romaneio" && r.nota !== "AGUARDANDO_NF" && Boolean(r.nota));
+      const voltar = cancelado ? "Sim" : String(r.voltar_estoque || "Não").trim();
+      const rowClass = cancelado
+        ? "border-t border-rose-800/70 bg-rose-950/60 text-rose-100"
+        : voltar === "Sim"
+          ? "border-t border-emerald-800/60 bg-emerald-950/45 text-emerald-100"
+          : "border-t border-slate-800";
+
       return `
-      <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
+      <tr class="${rowClass}" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
-        <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
+        <td class="p-2.5 font-mono">${escapeHtml(r.nota || "AGUARDANDO_NF")}</td>
+        <td class="p-2.5">${escapeHtml(cancelado ? "Sim" : "Não")}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
         <td class="p-2.5">${escapeHtml(voltar)}</td>
@@ -81,6 +114,7 @@ function renderHistoricoOobHtml(rows, error = null) {
                       <th class="p-2.5">DATA DA BUSCA</th>
                       <th class="p-2.5">PEDIDO</th>
                       <th class="p-2.5">NOTAS</th>
+                      <th class="p-2.5">Pedidos Cancelados</th>
                       <th class="p-2.5">OBSERVAÇÕES</th>
                       <th class="p-2.5">Possui Canhoto</th>
                       <th class="p-2.5">Voltar P/ Estoque</th>
@@ -115,7 +149,7 @@ export default async function handler(req, res) {
 
   const endpoint =
     `${supabaseUrl}/rest/v1/base_pedidos_nf` +
-    `?select=pedido,nota,possui_romaneio,possui_canhoto,voltar_estoque` +
+    `?select=pedido,nota,data_entrega,possui_romaneio,possui_canhoto,voltar_estoque` +
     `&pedido=eq.${encodeURIComponent(pedido)}&order=nota.asc`;
 
   const resp = await fetch(endpoint, {
@@ -133,38 +167,50 @@ export default async function handler(req, res) {
   }
 
   const linhas = await resp.json();
+  const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
+  const historicoOobHtml = renderHistoricoOobHtml(rows, error);
+
   if (!Array.isArray(linhas) || linhas.length === 0) {
-    const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
-    return res
-      .status(200)
-      .send(
-        `<p class='text-rose-400'>Pedido <b>${escapeHtml(pedido)}</b> não encontrado no banco.</p>` +
-          renderHistoricoOobHtml(rows, error)
-      );
+    return res.status(200).send(`
+      <div class="space-y-3">
+        <p class="text-rose-400 text-sm">
+          Pedido <b>${escapeHtml(pedido)}</b> não encontrado na base. Você pode lançá-lo aguardando NF, romaneio e canhoto:
+        </p>
+        <form hx-post="/api/lancar" hx-target="#historico-lancamentos" hx-swap="outerHTML" class="flex flex-wrap gap-2 items-center">
+          <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
+          <input type="hidden" name="modo_pendente" value="1" />
+          <button type="submit" class="px-3 py-1.5 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300 text-sm">
+            Lançar Pedido Sem NF / Romaneio
+          </button>
+        </form>
+      </div>
+      ${historicoOobHtml}
+    `);
   }
 
   const rowsHtml = linhas
     .map((l) => {
       const nota = String(l.nota || "").trim();
-      const obs = l.possui_romaneio ? "Possui Romaneio" : "Não Possui Romaneio";
-      const canhoto = l.possui_canhoto ? "Possui canhoto no sistema" : "Não possui canhoto";
-      const voltar = l.voltar_estoque ? "Sim" : "Não";
-      const notaCifrada = keyB64 ? encryptField(keyB64, nota) : "";
+      const st = avaliarStatusLinha(l);
+      const notaCifrada = keyB64 && nota ? encryptField(keyB64, nota) : "";
 
       return `
-        <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
+        <tr class="${st.rowClass}" data-voltar="${escapeHtml(st.voltarEstoque)}">
           <td class="p-2.5">${escapeHtml(pedido)}</td>
-          <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(nota)}</td>
-          <td class="p-2.5">${escapeHtml(obs)}</td>
-          <td class="p-2.5">${escapeHtml(canhoto)}</td>
-          <td class="p-2.5">${escapeHtml(voltar)}</td>
+          <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(nota || "AGUARDANDO_NF")}</td>
+          <td class="p-2.5 font-semibold">${escapeHtml(st.canceladoLabel)}</td>
+          <td class="p-2.5">${escapeHtml(st.obs)}</td>
+          <td class="p-2.5">${escapeHtml(st.canhoto)}</td>
+          <td class="p-2.5 font-semibold">${escapeHtml(st.voltarEstoque)}</td>
           <td class="p-2.5">
             <form hx-post="/api/lancar" hx-target="#historico-lancamentos" hx-swap="outerHTML">
               <input type="hidden" name="pedido" value="${escapeHtml(pedido)}" />
               <input type="hidden" name="nota" value="${escapeHtml(nota)}" />
-              <input type="hidden" name="observacoes" value="${escapeHtml(obs)}" />
-              <input type="hidden" name="possui_canhoto" value="${escapeHtml(canhoto)}" />
-              <input type="hidden" name="voltar_estoque" value="${escapeHtml(voltar)}" />
+              <input type="hidden" name="data_entrega" value="${escapeHtml(st.dataEntrega)}" />
+              <input type="hidden" name="pedido_cancelado" value="${st.cancelado ? "true" : "false"}" />
+              <input type="hidden" name="observacoes" value="${escapeHtml(st.obs)}" />
+              <input type="hidden" name="possui_canhoto" value="${escapeHtml(st.canhoto)}" />
+              <input type="hidden" name="voltar_estoque" value="${escapeHtml(st.voltarEstoque)}" />
               <input type="hidden" name="nota_cifrada" value="${escapeHtml(notaCifrada)}" />
               <button type="submit" class="px-3 py-1 rounded bg-amber-400 text-slate-950 font-semibold hover:bg-amber-300">
                 Lançar
@@ -175,9 +221,6 @@ export default async function handler(req, res) {
     })
     .join("");
 
-  const { rows, error } = await fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey);
-  const historicoOobHtml = renderHistoricoOobHtml(rows, error);
-
   return res.status(200).send(`
     <div class="overflow-x-auto rounded border border-slate-800">
       <table class="w-full text-sm text-left">
@@ -185,6 +228,7 @@ export default async function handler(req, res) {
           <tr>
             <th class="p-2.5">PEDIDO</th>
             <th class="p-2.5">NOTAS</th>
+            <th class="p-2.5">Pedidos Cancelados</th>
             <th class="p-2.5">OBSERVAÇÕES</th>
             <th class="p-2.5">Possui Canhoto</th>
             <th class="p-2.5">Voltar P/ Estoque</th>
