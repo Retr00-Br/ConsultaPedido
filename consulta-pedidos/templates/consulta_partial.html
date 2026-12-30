@@ -1,37 +1,53 @@
-<div class="space-y-5">
-  <form hx-get="/api/consulta" hx-target="#resultado-consulta" class="flex gap-3">
-    <input name="pedido" type="text" required placeholder="Digite o número do pedido (PV)"
-      class="flex-1 px-3 py-2 rounded bg-slate-900 border border-slate-700 focus:outline-none focus:border-amber-400" />
-    <button type="submit" class="px-5 py-2 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400">
-      Consultar
-    </button>
-  </form>
-
-  <div id="resultado-consulta" class="rounded border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-400">
-    Informe um pedido para listar as NFs vinculadas e lançar na base.
-  </div>
-
-  <section id="historico-lancamentos" class="space-y-2.5">
-    <div class="flex items-center justify-between">
-      <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
+<section id="historico-lancamentos" class="space-y-2.5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
+    <div class="flex items-center gap-3">
+      <label class="flex items-center gap-2 text-xs text-slate-300">
+        <span>Voltar P/ Estoque:</span>
+        <select
+          id="filtro-voltar-estoque"
+          onchange="filtrarHistoricoEstoque()"
+          class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs"
+        >
+          <option value="ALL">Todos</option>
+          <option value="Sim">Sim</option>
+          <option value="Não">Não</option>
+        </select>
+      </label>
       <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
     </div>
-    <div class="overflow-x-auto rounded border border-slate-800">
-      <table class="w-full text-sm text-left">
-        <thead class="bg-slate-900 text-slate-300">
-          <tr>
-            <th class="p-2.5">DATA DA BUSCA</th>
-            <th class="p-2.5">PEDIDO</th>
-            <th class="p-2.5">NOTAS</th>
-            <th class="p-2.5">OBSERVAÇÕES</th>
-            <th class="p-2.5">Possui Canhoto</th>
-            <th class="p-2.5">Voltar P/ Estoque</th>
-          </tr>
-        </thead>
-        <tbody id="linhas-historico">
-          {{HISTORICO_ROWS_HTML}}
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
+  </div>
+
+  <div class="overflow-x-auto rounded border border-slate-800">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-900 text-slate-300">
+        <tr>
+          <th class="p-2.5">DATA DA BUSCA</th>
+          <th class="p-2.5">PEDIDO</th>
+          <th class="p-2.5">NOTAS</th>
+          <th class="p-2.5">OBSERVAÇÕES</th>
+          <th class="p-2.5">Possui Canhoto</th>
+          <th class="p-2.5">Voltar P/ Estoque</th>
+        </tr>
+      </thead>
+      <tbody id="linhas-historico">
+        {{HISTORICO_ROWS_HTML}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  function filtrarHistoricoEstoque() {
+    const sel = document.getElementById("filtro-voltar-estoque");
+    const tbody = document.getElementById("linhas-historico");
+    if (!sel || !tbody) return;
+    const alvo = sel.value;
+    for (const tr of tbody.querySelectorAll("tr[data-voltar]")) {
+      const val = tr.getAttribute("data-voltar");
+      tr.style.display = (alvo === "ALL" || val === alvo) ? "" : "none";
+    }
+  }
+  document.body.addEventListener("htmx:afterSwap", () => filtrarHistoricoEstoque());
+  document.body.addEventListener("htmx:oobAfterSwap", () => filtrarHistoricoEstoque());
+</script>

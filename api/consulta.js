@@ -34,24 +34,39 @@ async function fetchHistoricoLancamentos(supabaseUrl, serviceRoleKey) {
 
 function renderHistoricoOobHtml(rows, error = null) {
   const rowsHtml = rows
-    .map(
-      (r) => `
-      <tr class="border-t border-slate-800">
+    .map((r) => {
+      const voltar = String(r.voltar_estoque || "").trim();
+      return `
+      <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
         <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
-      </tr>`
-    )
+        <td class="p-2.5">${escapeHtml(voltar)}</td>
+      </tr>`;
+    })
     .join("");
 
   return `
     <section id="historico-lancamentos" hx-swap-oob="outerHTML" class="mt-5 space-y-2.5">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
-        <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-2 text-xs text-slate-300">
+            <span>Voltar P/ Estoque:</span>
+            <select
+              id="filtro-voltar-estoque"
+              onchange="filtrarHistoricoEstoque()"
+              class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs"
+            >
+              <option value="ALL">Todos</option>
+              <option value="Sim">Sim</option>
+              <option value="Não">Não</option>
+            </select>
+          </label>
+          <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+        </div>
       </div>
       ${
         error
@@ -137,7 +152,7 @@ export default async function handler(req, res) {
       const notaCifrada = keyB64 ? encryptField(keyB64, nota) : "";
 
       return `
-        <tr class="border-t border-slate-800">
+        <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
           <td class="p-2.5">${escapeHtml(pedido)}</td>
           <td class="p-2.5 font-mono" title="${escapeHtml(notaCifrada)}">${escapeHtml(nota)}</td>
           <td class="p-2.5">${escapeHtml(obs)}</td>

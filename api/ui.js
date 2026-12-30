@@ -78,17 +78,18 @@ async function fetchHistoricoInicial() {
   }
 
   return rows
-    .map(
-      (r) => `
-      <tr class="border-t border-slate-800">
+    .map((r) => {
+      const voltar = String(r.voltar_estoque || "").trim();
+      return `
+      <tr class="border-t border-slate-800" data-voltar="${escapeHtml(voltar)}">
         <td class="p-2.5 font-mono">${escapeHtml(formatDateOnly(r.data_busca))}</td>
         <td class="p-2.5">${escapeHtml(r.pedido)}</td>
         <td class="p-2.5 font-mono">${escapeHtml(r.nota)}</td>
         <td class="p-2.5">${escapeHtml(r.observacoes)}</td>
         <td class="p-2.5">${escapeHtml(r.possui_canhoto)}</td>
-        <td class="p-2.5">${escapeHtml(r.voltar_estoque)}</td>
-      </tr>`
-    )
+        <td class="p-2.5">${escapeHtml(voltar)}</td>
+      </tr>`;
+    })
     .join("");
 }
 
@@ -121,9 +122,23 @@ const FALLBACK_CONSULTA_HTML = `
   </div>
 
   <section id="historico-lancamentos" class="space-y-2.5">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-base font-semibold text-slate-100">Histórico de Lançamentos</h2>
-      <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+      <div class="flex items-center gap-3">
+        <label class="flex items-center gap-2 text-xs text-slate-300">
+          <span>Voltar P/ Estoque:</span>
+          <select
+            id="filtro-voltar-estoque"
+            onchange="filtrarHistoricoEstoque()"
+            class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 text-xs"
+          >
+            <option value="ALL">Todos</option>
+            <option value="Sim">Sim</option>
+            <option value="Não">Não</option>
+          </select>
+        </label>
+        <span class="text-xs text-slate-400">Data no formato DATE (sem hora)</span>
+      </div>
     </div>
     <div class="overflow-x-auto rounded border border-slate-800">
       <table class="w-full text-sm text-left">
@@ -144,6 +159,20 @@ const FALLBACK_CONSULTA_HTML = `
     </div>
   </section>
 </div>
+<script>
+  function filtrarHistoricoEstoque() {
+    const sel = document.getElementById("filtro-voltar-estoque");
+    const tbody = document.getElementById("linhas-historico");
+    if (!sel || !tbody) return;
+    const alvo = sel.value;
+    for (const tr of tbody.querySelectorAll("tr[data-voltar]")) {
+      const val = tr.getAttribute("data-voltar");
+      tr.style.display = (alvo === "ALL" || val === alvo) ? "" : "none";
+    }
+  }
+  document.body.addEventListener("htmx:afterSwap", () => filtrarHistoricoEstoque());
+  document.body.addEventListener("htmx:oobAfterSwap", () => filtrarHistoricoEstoque());
+</script>
 `;
 
 export default async function handler(req, res) {
